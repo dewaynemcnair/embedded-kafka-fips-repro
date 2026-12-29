@@ -1,0 +1,44 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+// -Pvariant=no-fips | nonfips-excluded | fips-and-nonfips | fips-and-nonfips-fips-first
+def variant = findProperty('variant') ?: 'no-fips'
+
+dependencies {
+    testImplementation 'org.springframework.kafka:spring-kafka-test:4.2.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
+    if (variant != 'no-fips') {
+        testImplementation 'org.bouncycastle:bc-fips:2.1.3'
+    }
+}
+
+if (variant == 'nonfips-excluded') {
+    configurations.testRuntimeClasspath {
+        exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
+        exclude group: 'org.bouncycastle', module: 'bcpkix-jdk18on'
+        exclude group: 'org.bouncycastle', module: 'bcutil-jdk18on'
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    jvmArgs '-Dorg.bouncycastle.fips.approved_only=true'
+    testLogging {
+        events 'passed', 'failed'
+        exceptionFormat 'full'
+        showCauses true
+    }
+    if (variant == 'fips-and-nonfips-fips-first') {
+        doFirst {
+            def all = classpath.files
+            classpath = files(all.findAll { it.name.contains("fips") }, all.findAll { !it.name.contains("fips") })
+        }
+    }
+}
